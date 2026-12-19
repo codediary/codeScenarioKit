@@ -31,6 +31,26 @@ final class FragmentTests: XCTestCase {
         XCTAssertEqual(scenario.problems(), [])
     }
 
+    func testUnlessOnIncludeGuardsEveryStepOfTheFragment() throws {
+        let file = try project(
+            fragments: ["login": #"[{"action":"tap","id":"a","unless":{"action":"assertExists","id":"done"}},{"action":"include","name":"inner","unless":{"action":"assertExists","id":"in"}}]"#,
+                        "inner": #"[{"action":"tap","id":"b"}]"#],
+            steps: #"[{"action":"include","name":"login","unless":{"action":"assertExists","label":"Contacts"}},{"action":"assertExists","id":"x"}]"#)
+        let scenario = try Scenario.load(from: file)
+        XCTAssertEqual(scenario.steps.map(\.id), ["a", "b", "x"])
+        let outer = try XCTUnwrap(scenario.steps[0].includeGuards?.first)
+        XCTAssertEqual(outer.unless.label, "Contacts")
+        XCTAssertEqual(scenario.steps[0].unless?.id, "done")  // the step's own unless stays
+        XCTAssertEqual(scenario.steps[1].includeGuards?.map(\.id), [outer.id, scenario.steps[1].includeGuards![1].id])
+        XCTAssertEqual(scenario.steps[1].includeGuards?.map(\.unless.id), [nil, "in"])  // outermost first
+        XCTAssertNotEqual(scenario.steps[1].includeGuards![0].id, scenario.steps[1].includeGuards![1].id)
+        XCTAssertNil(scenario.steps[2].includeGuards)
+        XCTAssertEqual(scenario.problems(), [])
+        let bad = try project(fragments: ["a": #"[{"action":"tap","id":"a"}]"#],
+                              steps: #"[{"action":"include","name":"a","unless":{"action":"tap","id":"x"}},{"action":"assertExists","id":"x"}]"#)
+        XCTAssertTrue(try Scenario.load(from: bad).problems().joined().contains("unless needs an assert action"))
+    }
+
     func testFragmentsNestUpToThreeLevels() throws {
         let leaf = #"[{"action":"tap","id":"leaf"}]"#
         let file = try project(

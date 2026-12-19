@@ -135,6 +135,9 @@ public struct Step: Codable, Equatable, Sendable {
     /// Skips this step when the check already holds, e.g. a field that already has the text the step would type.
     /// The step is reported as passed, with "(skipped)" after its target.
     public var unless: Condition?
+    /// Set when the step came from an `include` that has an `unless`: the runner checks each guard once, at the first step
+    /// that carries it, and skips every step of that include when it holds. Outermost include first.
+    public var includeGuards: [IncludeGuard]?
 
     public init(
         _ action: Action, id: String? = nil, idPrefix: String? = nil, label: String? = nil, labelPrefix: String? = nil, index: Int? = nil, clear: Bool? = nil, focused: Bool? = nil,
@@ -193,6 +196,12 @@ public struct Target: Codable, Equatable, Sendable {
     var fields: [String] { [id, idPrefix, label, labelPrefix].compactMap { $0 } }
     /// The target as a step, so the runner finds it with the same code.
     public var step: Step { Step(.assertExists, id: id, idPrefix: idPrefix, label: label, labelPrefix: labelPrefix) }
+}
+
+/// An `include`'s `unless`, copied onto each step the include expands to. `id` tells one include from another.
+public struct IncludeGuard: Codable, Equatable, Sendable {
+    public var id: Int
+    public var unless: Condition
 }
 
 /// A step's `unless`: an assert (assertExists, assertText, ...) with one selector. It never fails the run: when it
@@ -299,7 +308,7 @@ public extension Scenario {
             if [.type, .paste, .assertText, .assertNotText, .assertTextContains, .assertValue].contains(step.action), step.text == nil {
                 out.append("step \(n) (\(step.action.rawValue)): missing text")
             }
-            if let condition = step.unless {
+            for condition in ([step.unless] + (step.includeGuards ?? []).map(\.unless)).compactMap({ $0 }) {
                 if !condition.action.isAssertion { out.append("step \(n) (\(step.action.rawValue)): unless needs an assert action, not \(condition.action.rawValue)") }
                 if [condition.id, condition.idPrefix, condition.label, condition.labelPrefix].compactMap({ $0 }).count != 1 {
                     out.append("step \(n) (\(step.action.rawValue)): unless needs exactly one of id, idPrefix, label, labelPrefix")

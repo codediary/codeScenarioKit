@@ -95,6 +95,7 @@ open class ScenarioTestCase: XCTestCase {
             failure = "Step 0: app did not report sandbox on (id app.sandbox); is the build older than -uiTestSandbox?"
             attach(windowShot(of: app), named: "shot-0")
         }
+        var guardHeld: [Int: Bool] = [:]  // IncludeGuard id -> did its `unless` hold
         for (i, step) in (failure == nil ? scenario.steps : []).enumerated() {
             let began = Date()
             var error: String?
@@ -104,8 +105,17 @@ open class ScenarioTestCase: XCTestCase {
             }
             XCTContext.runActivity(named: "\(i + 1). \(step.action.rawValue) \(step.target)") { _ in
                 do {
+                    // An include's `unless` is checked once, at its first step; when it holds, all its steps are skipped.
+                    let guarded = (step.includeGuards ?? []).contains { g in
+                        if let held = guardHeld[g.id] { return held }
+                        let held = (try? run(g.unless.step, in: app, vars: scenario.vars ?? [:])) != nil
+                        guardHeld[g.id] = held
+                        return held
+                    }
                     // `unless` holds: the step's work is already done, so it is skipped and counts as passed.
-                    if let condition = step.unless, (try? run(condition.step, in: app, vars: scenario.vars ?? [:])) != nil {
+                    if guarded {
+                        skipped = true
+                    } else if let condition = step.unless, (try? run(condition.step, in: app, vars: scenario.vars ?? [:])) != nil {
                         skipped = true
                     } else {
                         try run(step, in: app, vars: scenario.vars ?? [:])

@@ -29,11 +29,12 @@ public extension Scenario {
     /// Mac paths) never sees one. Fragment steps use this scenario's `${vars}`.
     func expandingIncludes(fragmentsDirectory: URL) throws -> Scenario {
         var copy = self
-        copy.steps = try Self.expand(steps, in: fragmentsDirectory, stack: [])
+        var guards = 0
+        copy.steps = try Self.expand(steps, in: fragmentsDirectory, stack: [], guards: &guards)
         return copy
     }
 
-    private static func expand(_ steps: [Step], in directory: URL, stack: [String]) throws -> [Step] {
+    private static func expand(_ steps: [Step], in directory: URL, stack: [String], guards: inout Int) throws -> [Step] {
         var out: [Step] = []
         for (i, step) in steps.enumerated() {
             guard step.action == .include else { out.append(step); continue }
@@ -63,7 +64,14 @@ public extension Scenario {
             guard fragment.schemaVersion == supportedSchemaVersion else {
                 throw FragmentError(description: "\(place) (include \(name)): schemaVersion \(fragment.schemaVersion) is not supported (expected \(supportedSchemaVersion))")
             }
-            out += try expand(fragment.steps, in: directory, stack: stack + [name])
+            var expanded = try expand(fragment.steps, in: directory, stack: stack + [name], guards: &guards)
+            // `unless` on the include: the whole fragment is skipped when it holds (checked once, by the runner).
+            if let unless = step.unless {
+                guards += 1
+                let outer = IncludeGuard(id: guards, unless: unless)
+                for i in expanded.indices { expanded[i].includeGuards = [outer] + (expanded[i].includeGuards ?? []) }
+            }
+            out += expanded
         }
         return out
     }

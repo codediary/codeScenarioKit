@@ -100,3 +100,4 @@ Built in: `scenario.fakeCamera`, with optional `path` to an image file (no path 
 - An `include` step with `name` is replaced by the steps in `codeScenarios/fragments/<name>.fragment.json` when the scenario loads.
 - Fragment steps use the scenario's `${vars}`.
 - No selector on `include`. Name is letters, digits, `-_.` only. Cycles are an error. Max nesting depth 3.
+- `unless` on `include` skips the whole fragment when it holds, checked once at its first step, e.g. `{ "action": "include", "name": "login", "unless": { "action": "assertExists", "label": "Contacts" } }` signs in only when signed out. Fragment steps keep their own `unless`.
