@@ -231,8 +231,9 @@ open class ScenarioTestCase: XCTestCase {
         switch step.action {
         case .tap:
             let found = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
-            touched(found.frame)
-            press(found.element)
+            let spot = tapSpot(of: found.element)
+            touched(found.frame, at: spot)
+            press(found.element, at: spot)
         case .longPress:
             let found = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
             let element = found.element
@@ -419,12 +420,21 @@ open class ScenarioTestCase: XCTestCase {
         if !element.waitForExistence(timeout: timeout) { throw StepFailure("not found after \(timeout)s") }
     }
 
+    /// Where to tap `element`. A form switch's element spans its whole row and the label does not flip it, so aim at the switch, at the trailing end.
     @MainActor
-    private func press(_ element: XCUIElement) {
+    private func tapSpot(of element: XCUIElement) -> CGVector {
+        #if os(iOS)
+        if element.elementType == .switch { return CGVector(dx: 0.9, dy: 0.5) }
+        #endif
+        return CGVector(dx: 0.5, dy: 0.5)
+    }
+
+    @MainActor
+    private func press(_ element: XCUIElement, at spot: CGVector = CGVector(dx: 0.5, dy: 0.5)) {
         #if os(macOS)
         element.click()
         #else
-        element.tap()
+        if spot.dx == 0.5 && spot.dy == 0.5 { element.tap() } else { element.coordinate(withNormalizedOffset: spot).tap() }
         #endif
     }
 
