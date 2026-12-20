@@ -65,7 +65,9 @@ open class ScenarioTestCase: XCTestCase {
         // `bundleId`: drive another installed app (e.g. Settings) instead of the app under test.
         let app = scenario.bundleId.map { XCUIApplication(bundleIdentifier: $0) } ?? XCUIApplication()
         #if os(macOS)
-        app.launchArguments += ["-uiTestSandbox"]
+        // Since macOS 27.3 saved window state lives outside the temp home, so a run would reopen the last run's windows
+        // (or none). The pair goes first: after the valueless -uiTestSandbox, the key would be read as its value.
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-uiTestSandbox"]
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.resolvingSymlinksInPath().path
         #endif
         // A scenario with custom steps tells the app where to listen: a free loopback port and a secret for this run.
@@ -541,9 +543,25 @@ open class ScenarioTestCase: XCTestCase {
 
     /// The front window only: the app's own pixels, not the whole display (other apps, private content).
     @MainActor
-    private func windowShot(of app: XCUIApplication) -> XCUIScreenshot {
+    private func windowShot(of app: XCUIApplication) -> XCTAttachment {
         let window = app.windows.firstMatch
-        return window.exists ? window.screenshot() : app.screenshot()
+        #if os(macOS)
+        // macOS 27.3 / Xcode 27.3: `window.screenshot()` fails the test ("Image creation failed"), so the main screen is
+        // captured and cropped to the window. A window not wholly on the main screen gets the whole screen.
+        // ponytail: main screen only; macOS may open the window on another display (e.g. where the pointer is), then the
+        // shot is the whole main screen. Crop per display if that matters.
+        let screen = XCUIScreen.main.screenshot().image
+        guard window.exists, let cg = screen.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return XCTAttachment(image: screen) }
+        let scale = CGFloat(cg.width) / screen.size.width
+        let frame = window.frame
+        let bounds = CGRect(origin: .zero, size: screen.size)
+        guard bounds.contains(frame),
+              let cropped = cg.cropping(to: CGRect(x: frame.minX * scale, y: frame.minY * scale, width: frame.width * scale, height: frame.height * scale))
+        else { return XCTAttachment(image: screen) }
+        return XCTAttachment(image: NSImage(cgImage: cropped, size: frame.size))
+        #else
+        return XCTAttachment(screenshot: window.exists ? window.screenshot() : app.screenshot())
+        #endif
     }
 
     @MainActor
@@ -557,8 +575,7 @@ open class ScenarioTestCase: XCTestCase {
         #endif
     }
 
-    private func attach(_ screenshot: XCUIScreenshot, named name: String) {
-        let attachment = XCTAttachment(screenshot: screenshot)
+    private func attach(_ attachment: XCTAttachment, named name: String) {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
