@@ -231,7 +231,7 @@ open class ScenarioTestCase: XCTestCase {
         switch step.action {
         case .tap:
             let found = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
-            let spot = tapSpot(of: found.element)
+            let spot = tapSpot(of: found.type)
             touched(found.frame, at: spot)
             press(found.element, at: spot)
         case .longPress:
@@ -283,13 +283,13 @@ open class ScenarioTestCase: XCTestCase {
             }
             try require(element, timeout: timeout)
         case .type:
-            let (element, value, frame) = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
+            let (element, value, frame, _) = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
             let deletes = step.clear == true ? clearKeys(element, frame: frame, holding: value, in: app) : ""
             if deletes.isEmpty { try focus(element, frame: frame, in: app) }
             // One typeText for the deletes and the text: each call searches for the element again.
             element.typeText(deletes + (try Variables.resolve(step.text ?? "", vars: vars)))
         case .paste:
-            let (element, value, frame) = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
+            let (element, value, frame, _) = try resolve(element, for: step, in: app, vars: vars, timeout: timeout)
             let deletes = step.clear == true ? clearKeys(element, frame: frame, holding: value, in: app) : ""
             if !deletes.isEmpty { element.typeText(deletes) }
             try paste(try Variables.resolve(step.text ?? "", vars: vars), into: element, frame: frame, in: app, focused: !deletes.isEmpty)
@@ -310,14 +310,14 @@ open class ScenarioTestCase: XCTestCase {
             let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
             if XCTWaiter().wait(for: [gone], timeout: timeout) != .completed { throw StepFailure("still on screen after \(timeout)s") }
         case .assertText:
-            try require(element, timeout: timeout)
+            let snap = try snapshot(of: element, timeout: timeout)
             let expected = try Variables.resolve(step.text ?? "", vars: vars)
-            let actual = [element.label, element.title, element.value as? String].compactMap { $0 }
+            let actual = [snap.label, snap.title, snap.value as? String].compactMap { $0 }
             if !actual.contains(expected) { throw StepFailure("text is \(actual), expected \(expected)") }
         case .assertTextContains:
-            try require(element, timeout: timeout)
+            let snap = try snapshot(of: element, timeout: timeout)
             let expected = try Variables.resolve(step.text ?? "", vars: vars)
-            let actual = [element.label, element.title, element.value as? String].compactMap { $0 }
+            let actual = [snap.label, snap.title, snap.value as? String].compactMap { $0 }
             if !actual.contains(where: { $0.contains(expected) }) { throw StepFailure("text is \(actual), expected it to contain \(expected)") }
         case .assertCount:
             let query = try matches(for: step, in: app, vars: vars)
@@ -326,21 +326,21 @@ open class ScenarioTestCase: XCTestCase {
             while query.count != expected, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
             if query.count != expected { throw StepFailure("\(query.count) elements match, expected \(expected)") }
         case .assertValue:
-            try require(element, timeout: timeout)
+            let snap = try snapshot(of: element, timeout: timeout)
             let expected = try Variables.resolve(step.text ?? "", vars: vars)
-            let actual = (element.value as? String) ?? ""
+            let actual = (snap.value as? String) ?? ""
             if actual != expected { throw StepFailure("value is \(actual), expected \(expected)") }
         case .assertFocused:
             try require(element, timeout: timeout)
             if (element.value(forKey: "hasKeyboardFocus") as? Bool) != true { throw StepFailure("element has no keyboard focus") }
         case .assertNotText:
-            try require(element, timeout: timeout)
+            let snap = try snapshot(of: element, timeout: timeout)
             let unwanted = try Variables.resolve(step.text ?? "", vars: vars)
-            if [element.label, element.value as? String].contains(unwanted) { throw StepFailure("text is still \(unwanted)") }
+            if [snap.label, snap.value as? String].contains(unwanted) { throw StepFailure("text is still \(unwanted)") }
         case .assertEnabled, .assertDisabled:
-            try require(element, timeout: timeout)
-            if element.isEnabled != (step.action == .assertEnabled) {
-                throw StepFailure("isEnabled is \(element.isEnabled)")
+            let snap = try snapshot(of: element, timeout: timeout)
+            if snap.isEnabled != (step.action == .assertEnabled) {
+                throw StepFailure("isEnabled is \(snap.isEnabled)")
             }
         case .include:
             throw StepFailure("include was not expanded")
@@ -402,7 +402,7 @@ open class ScenarioTestCase: XCTestCase {
     /// against 4.5 s on a busy screen). The first match of the type is the same element: it was the first match of all. An `index` counts
     /// among all types, so that step keeps its query.
     @MainActor
-    private func resolve(_ element: XCUIElement, for step: Step, in app: XCUIApplication, vars: [String: String], timeout: Double) throws -> (element: XCUIElement, value: String?, frame: CGRect) {
+    private func resolve(_ element: XCUIElement, for step: Step, in app: XCUIApplication, vars: [String: String], timeout: Double) throws -> (element: XCUIElement, value: String?, frame: CGRect, type: XCUIElement.ElementType) {
         let deadline = Date().addingTimeInterval(timeout)
         var found = try? element.snapshot()
         while found == nil, Date() < deadline {
@@ -411,8 +411,20 @@ open class ScenarioTestCase: XCTestCase {
         }
         guard let found else { throw StepFailure("not found after \(timeout)s") }
         let value = found.value as? String
-        guard step.index == nil, found.elementType != .any else { return (element, value, found.frame) }
-        return (try self.element(for: step, in: app, vars: vars, type: found.elementType), value, found.frame)
+        guard step.index == nil, found.elementType != .any else { return (element, value, found.frame, found.elementType) }
+        return (try self.element(for: step, in: app, vars: vars, type: found.elementType), value, found.frame, found.elementType)
+    }
+
+    /// Waits for `element`, then returns one snapshot of it. Its label, title, value and enabled state come from that one search of the
+    /// app's tree; read off the element they would each search again (a few seconds each when the keyboard is up).
+    @MainActor
+    private func snapshot(of element: XCUIElement, timeout: Double) throws -> XCUIElementSnapshot {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if let snap = try? element.snapshot() { return snap }
+            guard Date() < deadline else { throw StepFailure("not found after \(timeout)s") }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     @MainActor
@@ -420,11 +432,11 @@ open class ScenarioTestCase: XCTestCase {
         if !element.waitForExistence(timeout: timeout) { throw StepFailure("not found after \(timeout)s") }
     }
 
-    /// Where to tap `element`. A form switch's element spans its whole row and the label does not flip it, so aim at the switch, at the trailing end.
+    /// Where to tap an element of `type` (from the snapshot: reading it off the element would search again). A form switch's element spans its whole row and the label does not flip it, so aim at the switch, at the trailing end.
     @MainActor
-    private func tapSpot(of element: XCUIElement) -> CGVector {
+    private func tapSpot(of type: XCUIElement.ElementType) -> CGVector {
         #if os(iOS)
-        if element.elementType == .switch { return CGVector(dx: 0.9, dy: 0.5) }
+        if type == .switch { return CGVector(dx: 0.9, dy: 0.5) }
         #endif
         return CGVector(dx: 0.5, dy: 0.5)
     }
@@ -455,12 +467,17 @@ open class ScenarioTestCase: XCTestCase {
         #if os(iOS)
         // `hasFocus` is the focus engine's (tvOS), not the keyboard's: it stays false on iOS.
         func focused() -> Bool { (element.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        // A keyboard that was not up before the tap is the field's. Looking for it searches keyboards only, so it is cheaper than `hasKeyboardFocus`.
+        let keyboard = app.keyboards.firstMatch
+        let keyboardWasUp = keyboard.exists
+        // The keyboard may already be this field's (typing again after Send): a tap would cost seconds for nothing.
+        if keyboardWasUp, focused() { return }
         let spots = [preferred, CGVector(dx: 0.5, dy: 0.5), CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5)].compactMap { $0 }
         for spot in spots.prefix(3) {
             touched(frame, at: spot)
             element.coordinate(withNormalizedOffset: spot).tap()
             for _ in 0..<4 {
-                if focused() { return }
+                if (!keyboardWasUp && keyboard.exists) || focused() { return }
                 Thread.sleep(forTimeInterval: 0.5)
             }
         }
