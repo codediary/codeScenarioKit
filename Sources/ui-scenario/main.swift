@@ -242,8 +242,8 @@ func runUI(scenario: URL?, inspectAfter: Int?, configuration: String?, destinati
     // switching video on or off must not recompile the app.
     let scheme = try scenarioScheme(of: config.scheme, uiTestTarget: config.uiTestTarget, project: root.appending(path: project), recording: record)
 
-    var common = [
-        "-project", project, "-scheme", scheme,
+    var common = (config.workspace.map { ["-workspace", $0] } ?? ["-project", project]) + [
+        "-scheme", scheme,
         "-destination", destination, "-derivedDataPath", root.appending(path: "build/ui-scenario").path,
     ]
     // Without -configuration xcodebuild builds what the scheme's Test action names (e.g. Debug-Dev). A fixed default here

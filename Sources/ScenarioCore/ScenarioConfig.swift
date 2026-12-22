@@ -10,6 +10,8 @@ public struct ScenarioConfig: Codable, Equatable, Sendable {
     public var platform: String
     /// The `.xcodeproj` to build; default: the only one in the repo root.
     public var project: String?
+    /// The `.xcworkspace` to build with, so its locked package versions are used. Default: build `project`.
+    public var workspace: String?
     /// xcodebuild destination when `--destination` is not given, e.g. `platform=iOS Simulator,name=iPhone Duo`.
     /// Default for `macos`: `platform=macOS`.
     public var destination: String?
