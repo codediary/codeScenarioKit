@@ -83,6 +83,8 @@ final class CustomActionTests: XCTestCase {
         XCTAssertEqual(config.customActions?.first?.name, "module.set")
         XCTAssertEqual(config.customActions?.first?.args?["on"], "bool")
         XCTAssertNil(try JSONDecoder().decode(ScenarioConfig.self, from: Data(#"{"scheme":"s","uiTestTarget":"t","platform":"macos"}"#.utf8)).customActions)
+        XCTAssertNil(try JSONDecoder().decode(ScenarioConfig.self, from: Data(#"{"scheme":"s","uiTestTarget":"t","platform":"macos"}"#.utf8)).sandboxed, "not sandboxed unless asked")
+        XCTAssertEqual(try JSONDecoder().decode(ScenarioConfig.self, from: Data(#"{"scheme":"s","uiTestTarget":"t","platform":"macos","sandboxed":true}"#.utf8)).sandboxed, true)
     }
 
     func testWithoutADeclarationNothingIsCheckedAgainstNames() {

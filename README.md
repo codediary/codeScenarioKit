@@ -13,11 +13,12 @@ For example, "tap this button, type this text, check this message appears". code
 - `ScenarioReport`: `steps.json` models, `report.html`, `compare.html`.
 - `ScenarioRunner`: the XCTest runner. Link it into a UI test target only, never into the app.
 - `ScenarioHooks`: app side of custom actions (`register`, `startIfRequested`). Real code only in Debug or with `SCENARIO_HOOKS`; otherwise no-ops.
-- `ui-scenario`: command line. Builds a sandboxed app copy and runs scenarios (`run`, `validate`, `inspect`, `actions`).
+- `ui-scenario`: command line. Builds a copy of the app and runs scenarios (`run`, `validate`, `inspect`, `actions`).
 
 ## What an app provides
 
 - `codeScenarios/config.json` (and `config.ios.json`): scheme, UI test target, platform, build settings, optional `customActions`.
+- Mac apps run with their own bundle id, signing and entitlements by default, so push, iCloud and a backend that knows the id keep working; the copy shares preferences with an installed app, so quit it first. Set `"sandboxed": true` to isolate the run: `buildSettings` must then give `PRODUCT_BUNDLE_IDENTIFIER` ending in `.scenario`, and that id's saved preferences are deleted before each run. iOS runs in the simulator and ignores `sandboxed`.
 - `codeScenarios/scenarios/**/*.scenario.json`.
 - Optional: `codeScenarios/fragments/<name>.fragment.json`, reusable step lists (see Fragments).
 - A UI test target that links `ScenarioRunner`.

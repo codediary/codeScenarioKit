@@ -211,14 +211,15 @@ func runUI(scenario: URL?, inspectAfter: Int?, configuration: String?, destinati
         }
     }
 
-    // A Mac copy's preferences domain is its bundle id, not the temp home, so it outlives a run (saved MCP
-    // servers would pile up and start on the next launch). Wipe it first. Without an id override the copy
-    // would share, and this would wipe, the real app's preferences, so refuse. An iOS app lives in the
+    // Opt-in (`"sandboxed": true`) for a Mac app: a copy's preferences domain is its bundle id, not the temp home, so it
+    // outlives a run (saved MCP servers would pile up and start on the next launch). Wipe it first. Without an id
+    // override the copy would share, and this would wipe, the real app's preferences, so refuse. By default the copy
+    // keeps the app's bundle id, so push, iCloud and a backend that knows the id keep working. An iOS app lives in the
     // simulator, never in the Mac's preferences, and keeps its real bundle id: an override would also rename its
     // app extensions, which must keep the app's id as a prefix.
-    if config.platform == "macos" {
+    if config.platform == "macos", config.sandboxed == true {
         guard let bundleID = config.buildSettings?["PRODUCT_BUNDLE_IDENTIFIER"], bundleID.hasSuffix(".scenario") else {
-            throw ValidationError("config.json buildSettings needs PRODUCT_BUNDLE_IDENTIFIER ending in .scenario: a scenario run must not use the app's real bundle id")
+            throw ValidationError("config.json \"sandboxed\": true needs buildSettings PRODUCT_BUNDLE_IDENTIFIER ending in .scenario: a sandboxed run must not use the app's real bundle id")
         }
         _ = try? sh("defaults", "delete", bundleID)
     }
