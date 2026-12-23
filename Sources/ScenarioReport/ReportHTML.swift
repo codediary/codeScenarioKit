@@ -19,7 +19,7 @@ public func reportHTML(_ record: RunRecord, shots: Set<Int>, hasVideo: Bool = fa
         <style>body{font:14px system-ui;margin:2em}td{padding:4px 10px;vertical-align:top}tr.failed{background:#fdd}\
         h1 span{color:\(record.passed ? "#2a2" : "#c22")}</style>
         <h1>\(esc(record.scenario)) <span>\(record.passed ? "PASSED" : "FAILED")</span></h1>
-        <p>\(String(format: "%.1f", record.durationSeconds))s</p>
+        <p>\(esc(([record.device, record.os].compactMap { $0 } + [String(format: "%.1f", record.durationSeconds) + "s"]).joined(separator: " · ")))</p>
         \(hasVideo ? "<video id=\"v\" src=\"run.mp4\" controls style=\"max-width:900px;max-height:560px\"></video><p>Click a step to jump to it in the video.</p><script>function seek(t){var v=document.getElementById('v');v.currentTime=t;v.play()}</script>" : "")
         <table><tr><th>#</th><th>step</th><th></th><th>time</th><th>error</th><th>screen</th></tr>
         \(rows)

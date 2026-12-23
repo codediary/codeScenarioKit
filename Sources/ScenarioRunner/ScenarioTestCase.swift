@@ -4,6 +4,8 @@ import ScenarioReport
 import XCTest
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 /// Runs one JSON scenario. An app's UI test target subclasses it with an empty body:
@@ -155,7 +157,8 @@ open class ScenarioTestCase: XCTestCase {
         let record = RunRecord(
             scenario: scenario.name, passed: failure == nil, bundleID: nil,
             durationSeconds: Date().timeIntervalSince(start), steps: records, region: region,
-            launchSeconds: start.timeIntervalSince(testBegan), touches: touches)
+            launchSeconds: start.timeIntervalSince(testBegan), touches: touches,
+            device: deviceName(), os: osName())
         if let data = try? JSONEncoder().encode(record) {
             let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
             attachment.name = "steps.json"
@@ -163,6 +166,27 @@ open class ScenarioTestCase: XCTestCase {
             add(attachment)
         }
         if let failure { XCTFail(failure) }
+    }
+
+    private func deviceName() -> String {
+        let env = ProcessInfo.processInfo.environment
+        #if os(macOS)
+        return env["SIMULATOR_DEVICE_NAME"] ?? "Mac"
+        #else
+        return env["SIMULATOR_DEVICE_NAME"] ?? UIDevice.current.name
+        #endif
+    }
+
+    private func osName() -> String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        let version = "\(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
+        #if os(macOS)
+        return "macOS " + version
+        #elseif os(iOS)
+        return (UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS " : "iOS ") + version
+        #else
+        return version
+        #endif
     }
 
     /// One line per element: id, label, value, and a flag when disabled. Only elements with

@@ -29,6 +29,10 @@ public struct RunRecord: Codable, Equatable, Sendable {
     public var scenario: String
     public var passed: Bool
     public var bundleID: String?
+    /// Test target device, e.g. "iPhone 16 Pro" (simulator name, or the model); nil in older records.
+    public var device: String?
+    /// OS the test ran on, e.g. "iOS 18.2"; nil in older records.
+    public var os: String?
     public var durationSeconds: Double
     public var steps: [StepRecord]
     /// Union of every app window seen during the run; nil if no window was ever found.
@@ -48,8 +52,10 @@ public struct RunRecord: Codable, Equatable, Sendable {
 
     public init(
         scenario: String, passed: Bool, bundleID: String?, durationSeconds: Double, steps: [StepRecord], region: Region? = nil,
-        launchSeconds: Double? = nil, touches: [Touch]? = nil
+        launchSeconds: Double? = nil, touches: [Touch]? = nil, device: String? = nil, os: String? = nil
     ) {
+        self.device = device
+        self.os = os
         self.region = region
         self.launchSeconds = launchSeconds
         self.touches = touches
